@@ -5,5 +5,6 @@ export interface DeveloperInfo {
   phone?: string;
   linkedInUrl?: string;
   githubUrl?: string;
+  portfolioUrl?: string;
   photoUrl?: string;
 }

@@ -80,6 +80,10 @@ import { DeveloperInfo } from '../../../core/models/developer-info';
                     <input matInput formControlName="githubUrl" />
                   </mat-form-field>
                   <mat-form-field appearance="outline" class="full">
+                    <mat-label>Portfolio URL</mat-label>
+                    <input matInput formControlName="portfolioUrl" />
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" class="full">
                     <mat-label>Photo URL</mat-label>
                     <input matInput formControlName="photoUrl" />
                   </mat-form-field>
@@ -119,6 +123,12 @@ import { DeveloperInfo } from '../../../core/models/developer-info';
                   <a class="contact-row" [href]="info.githubUrl" target="_blank" rel="noopener">
                     <mat-icon>code</mat-icon>
                     <div><div class="label">GitHub</div><div class="value">{{ info.githubUrl }}</div></div>
+                  </a>
+                }
+                @if (info.portfolioUrl) {
+                  <a class="contact-row" [href]="info.portfolioUrl" target="_blank" rel="noopener">
+                    <mat-icon>language</mat-icon>
+                    <div><div class="label">Portfolio</div><div class="value">{{ info.portfolioUrl }}</div></div>
                   </a>
                 }
               </mat-card-content>
@@ -182,6 +192,7 @@ export class AboutComponent implements OnInit {
     phone: [''],
     linkedInUrl: [''],
     githubUrl: [''],
+    portfolioUrl: [''],
     photoUrl: [''],
   });
 
