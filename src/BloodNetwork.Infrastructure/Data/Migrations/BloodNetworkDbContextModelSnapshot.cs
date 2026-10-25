@@ -17,7 +17,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.13")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -295,6 +295,10 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("PortfolioUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -319,6 +323,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                             Name = "Abir Hasan",
                             Phone = "01701554707",
                             PhotoUrl = "https://github.com/InfinityAbir.png",
+                            PortfolioUrl = "https://infinityabir.github.io/abir-hasan-portfolio/",
                             Role = "Developer"
                         });
                 });
@@ -1317,7 +1322,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c01"),
-                            CreatedAt = new DateTime(2026, 8, 31, 16, 54, 1, 549, DateTimeKind.Utc).AddTicks(768),
+                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 732, DateTimeKind.Utc).AddTicks(6551),
                             DisplayOrder = 1,
                             FailMessageBn = "বয়স {value} যোগ্য পরিসীমার বাইরে (১৮-৬৫)।",
                             FailMessageEn = "Age {value} is outside eligible range (18-65).",
@@ -1336,7 +1341,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c02"),
-                            CreatedAt = new DateTime(2026, 8, 31, 16, 54, 1, 549, DateTimeKind.Utc).AddTicks(5287),
+                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(3846),
                             DisplayOrder = 2,
                             FailMessageBn = "ওজন {value} কেজি ন্যূনতমের কম (৫০ কেজি)।",
                             FailMessageEn = "Weight {value} kg is below minimum (50 kg).",
@@ -1355,7 +1360,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c03"),
-                            CreatedAt = new DateTime(2026, 8, 31, 16, 54, 1, 549, DateTimeKind.Utc).AddTicks(5657),
+                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(5194),
                             DisplayOrder = 3,
                             FailMessageBn = "গত ৩ মাসের মধ্যে রক্তদান করেছেন। অপেক্ষা করুন।",
                             FailMessageEn = "Donated blood within the last 3 months. Must wait.",
@@ -1373,7 +1378,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c04"),
-                            CreatedAt = new DateTime(2026, 8, 31, 16, 54, 1, 549, DateTimeKind.Utc).AddTicks(6049),
+                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6646),
                             DisplayOrder = 4,
                             FailMessageBn = "বর্তমানে ওষুধ সেবন করছেন। দয়া করে চিকিৎসকের পরামর্শ নিন।",
                             FailMessageEn = "Currently taking medication. Please consult a doctor.",
@@ -1391,7 +1396,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c05"),
-                            CreatedAt = new DateTime(2026, 8, 31, 16, 54, 1, 549, DateTimeKind.Utc).AddTicks(6054),
+                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6665),
                             DisplayOrder = 5,
                             FailMessageBn = "গর্ভবতী বা স্তন্যদানকারী মাদের যোগ্য নন।",
                             FailMessageEn = "Pregnant or breastfeeding donors are not eligible.",
@@ -1409,7 +1414,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c06"),
-                            CreatedAt = new DateTime(2026, 8, 31, 16, 54, 1, 549, DateTimeKind.Utc).AddTicks(6065),
+                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6693),
                             DisplayOrder = 6,
                             FailMessageBn = "গত ১ বছরে অস্ত্রপচার হয়েছে। কমপক্ষে ১ বছর অপেক্ষা করুন।",
                             FailMessageEn = "Had surgery in the last year. Must wait at least 1 year.",
@@ -1427,7 +1432,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c07"),
-                            CreatedAt = new DateTime(2026, 8, 31, 16, 54, 1, 549, DateTimeKind.Utc).AddTicks(6069),
+                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6707),
                             DisplayOrder = 7,
                             FailMessageBn = "এখন অসুস্থ বা জ্বর আছে। সুস্থ না হওয়া পর্যন্ত অপেক্ষা করুন।",
                             FailMessageEn = "Currently sick or have a fever. Wait until recovered.",
@@ -1445,7 +1450,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c08"),
-                            CreatedAt = new DateTime(2026, 8, 31, 16, 54, 1, 549, DateTimeKind.Utc).AddTicks(6073),
+                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6718),
                             DisplayOrder = 8,
                             FailMessageBn = "ওজন স্থিতিশীল নয়। রক্তদানের জন্য স্থিতিশীল ওজন প্রয়োজন।",
                             FailMessageEn = "Weight is not stable. Must have stable weight to donate.",
