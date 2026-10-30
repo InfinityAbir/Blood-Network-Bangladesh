@@ -1,4 +1,5 @@
 using BloodNetwork.Application.DTOs;
+using BloodNetwork.Application.Interfaces;
 using BloodNetwork.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,10 +12,12 @@ namespace BloodNetwork.Api.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly AuthService _authService;
+    private readonly IAccountDeletionService _accountDeletionService;
 
-    public AuthController(AuthService authService)
+    public AuthController(AuthService authService, IAccountDeletionService accountDeletionService)
     {
         _authService = authService;
+        _accountDeletionService = accountDeletionService;
     }
 
     [HttpPost("register")]
@@ -101,6 +104,36 @@ public class AuthController : ControllerBase
         if (result.IsSuccess)
             return Ok(result.Value);
         return BadRequest(new { success = false, message = result.Error });
+    }
+
+    /// <summary>
+    /// Permanently deletes the caller's account and personal data (Google Play account-deletion
+    /// requirement). Requires the current password. A wrong password is a 400, not a 401: the
+    /// mobile client treats 401 as "session expired" and would sign the user out instead of
+    /// letting them retry.
+    /// </summary>
+    [HttpPost("delete-account")]
+    [Authorize]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(object), StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> DeleteAccount([FromBody] DeleteAccountRequest request, CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)
+            ?? User.FindFirst("sub");
+        if (userIdClaim is null || !Guid.TryParse(userIdClaim.Value, out var userId))
+            return Unauthorized(new { success = false, message = "Invalid token" });
+
+        var result = await _accountDeletionService.DeleteAccountAsync(userId, request.CurrentPassword, cancellationToken);
+        return result.Outcome switch
+        {
+            AccountDeletionOutcome.Deleted => Ok(new { success = true }),
+            AccountDeletionOutcome.InvalidPassword => BadRequest(new { success = false, message = result.Message }),
+            AccountDeletionOutcome.NotAllowed => StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = result.Message }),
+            // The token is valid but the user is gone: treat as an expired session.
+            _ => Unauthorized(new { success = false, message = "Account not found." }),
+        };
     }
 
     [HttpGet("me")]

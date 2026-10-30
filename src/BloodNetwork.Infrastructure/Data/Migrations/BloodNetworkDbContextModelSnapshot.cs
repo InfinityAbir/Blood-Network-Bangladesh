@@ -17,7 +17,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1322,7 +1322,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c01"),
-                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 732, DateTimeKind.Utc).AddTicks(6551),
+                            CreatedAt = new DateTime(2026, 10, 30, 4, 47, 57, 741, DateTimeKind.Utc).AddTicks(6527),
                             DisplayOrder = 1,
                             FailMessageBn = "বয়স {value} যোগ্য পরিসীমার বাইরে (১৮-৬৫)।",
                             FailMessageEn = "Age {value} is outside eligible range (18-65).",
@@ -1341,7 +1341,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c02"),
-                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(3846),
+                            CreatedAt = new DateTime(2026, 10, 30, 4, 47, 57, 742, DateTimeKind.Utc).AddTicks(2113),
                             DisplayOrder = 2,
                             FailMessageBn = "ওজন {value} কেজি ন্যূনতমের কম (৫০ কেজি)।",
                             FailMessageEn = "Weight {value} kg is below minimum (50 kg).",
@@ -1360,7 +1360,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c03"),
-                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(5194),
+                            CreatedAt = new DateTime(2026, 10, 30, 4, 47, 57, 742, DateTimeKind.Utc).AddTicks(2529),
                             DisplayOrder = 3,
                             FailMessageBn = "গত ৩ মাসের মধ্যে রক্তদান করেছেন। অপেক্ষা করুন।",
                             FailMessageEn = "Donated blood within the last 3 months. Must wait.",
@@ -1378,7 +1378,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c04"),
-                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6646),
+                            CreatedAt = new DateTime(2026, 10, 30, 4, 47, 57, 742, DateTimeKind.Utc).AddTicks(3026),
                             DisplayOrder = 4,
                             FailMessageBn = "বর্তমানে ওষুধ সেবন করছেন। দয়া করে চিকিৎসকের পরামর্শ নিন।",
                             FailMessageEn = "Currently taking medication. Please consult a doctor.",
@@ -1396,7 +1396,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c05"),
-                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6665),
+                            CreatedAt = new DateTime(2026, 10, 30, 4, 47, 57, 742, DateTimeKind.Utc).AddTicks(3033),
                             DisplayOrder = 5,
                             FailMessageBn = "গর্ভবতী বা স্তন্যদানকারী মাদের যোগ্য নন।",
                             FailMessageEn = "Pregnant or breastfeeding donors are not eligible.",
@@ -1414,7 +1414,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c06"),
-                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6693),
+                            CreatedAt = new DateTime(2026, 10, 30, 4, 47, 57, 742, DateTimeKind.Utc).AddTicks(3044),
                             DisplayOrder = 6,
                             FailMessageBn = "গত ১ বছরে অস্ত্রপচার হয়েছে। কমপক্ষে ১ বছর অপেক্ষা করুন।",
                             FailMessageEn = "Had surgery in the last year. Must wait at least 1 year.",
@@ -1432,7 +1432,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c07"),
-                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6707),
+                            CreatedAt = new DateTime(2026, 10, 30, 4, 47, 57, 742, DateTimeKind.Utc).AddTicks(3048),
                             DisplayOrder = 7,
                             FailMessageBn = "এখন অসুস্থ বা জ্বর আছে। সুস্থ না হওয়া পর্যন্ত অপেক্ষা করুন।",
                             FailMessageEn = "Currently sick or have a fever. Wait until recovered.",
@@ -1450,7 +1450,7 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                         new
                         {
                             Id = new Guid("f1a2b3c4-d5e6-4a7b-8c9d-0e1f2a3b4c08"),
-                            CreatedAt = new DateTime(2026, 10, 25, 5, 8, 19, 734, DateTimeKind.Utc).AddTicks(6718),
+                            CreatedAt = new DateTime(2026, 10, 30, 4, 47, 57, 742, DateTimeKind.Utc).AddTicks(3052),
                             DisplayOrder = 8,
                             FailMessageBn = "ওজন স্থিতিশীল নয়। রক্তদানের জন্য স্থিতিশীল ওজন প্রয়োজন।",
                             FailMessageEn = "Weight is not stable. Must have stable weight to donate.",
@@ -6632,6 +6632,44 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                     b.ToTable("UserEligibilityStates");
                 });
 
+            modelBuilder.Entity("BloodNetwork.Domain.Entities.UserPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("UserPhotos", (string)null);
+                });
+
             modelBuilder.Entity("BloodNetwork.Domain.Entities.VerificationRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6854,6 +6892,17 @@ namespace BloodNetwork.Infrastructure.Data.Migrations
                 });
 
             modelBuilder.Entity("BloodNetwork.Domain.Entities.UserEligibilityState", b =>
+                {
+                    b.HasOne("BloodNetwork.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BloodNetwork.Domain.Entities.UserPhoto", b =>
                 {
                     b.HasOne("BloodNetwork.Domain.Entities.User", "User")
                         .WithMany()

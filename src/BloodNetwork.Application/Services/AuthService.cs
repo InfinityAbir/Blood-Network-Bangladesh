@@ -330,8 +330,13 @@ public class AuthService
 
         if (request.NewPhotoUrl != null)
         {
-            var trimmed = request.NewPhotoUrl.Trim();
-            user.PhotoUrl = trimmed.Length == 0 ? null : trimmed;
+            // Profile pictures are uploaded (PUT /api/photos/me). Accepting an arbitrary link here
+            // let users point their avatar at any server, which then learns the IP address of
+            // everyone who views that profile. This field may now only clear the photo.
+            if (request.NewPhotoUrl.Trim().Length != 0)
+                return Result<UserDto>.Failure("Please upload a photo instead of using a link.");
+
+            user.PhotoUrl = null;
             hasChange = true;
         }
 

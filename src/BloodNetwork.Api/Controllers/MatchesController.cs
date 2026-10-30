@@ -101,7 +101,7 @@ public class MatchesController : ControllerBase
     public async Task<IActionResult> TriggerMatching(Guid requestId)
     {
         var matches = await _matchingService.MatchRequestAsync(requestId);
-        var dtos = await MapMatchesToDtosAsync(matches);
+        var dtos = await MapMatchesToDtosAsync(matches, revealPhones: true);
         return Ok(new { MatchCount = dtos.Count, Matches = dtos });
     }
 
@@ -111,7 +111,13 @@ public class MatchesController : ControllerBase
         return claim != null && Guid.TryParse(claim.Value, out var userId) ? userId : null;
     }
 
-    private async Task<List<BloodRequestMatchDto>> MapMatchesToDtosAsync(IReadOnlyList<BloodRequestMatch> matches)
+    /// <summary>
+    /// The donor's and the requester's phone numbers are only included once the donor has accepted the
+    /// match (the privacy policy promises this). Before that, anyone reading the API response - not
+    /// just the app's UI, which merely hides its Call button - could collect numbers from pending or
+    /// declined matches. <paramref name="revealPhones"/> is for the admin-only endpoint.
+    /// </summary>
+    private async Task<List<BloodRequestMatchDto>> MapMatchesToDtosAsync(IReadOnlyList<BloodRequestMatch> matches, bool revealPhones = false)
     {
         if (matches.Count == 0) return new List<BloodRequestMatchDto>();
 
@@ -157,12 +163,12 @@ public class MatchesController : ControllerBase
                 BloodRequestId = match.BloodRequestId,
                 DonorId = match.DonorId,
                 DonorName = user != null ? $"{user.FirstName} {user.LastName}" : "Unknown",
-                DonorPhone = user?.PhoneNumber ?? string.Empty,
+                DonorPhone = (revealPhones || match.DonorResponse == DonorResponse.Accepted) ? (user?.PhoneNumber ?? string.Empty) : string.Empty,
                 DonorBloodGroup = profile?.BloodGroup.ToString() ?? "Unknown",
                 HospitalName = bloodReq?.HospitalName ?? string.Empty,
                 RequesterId = bloodReq?.RequesterId,
                 RequesterName = requester != null ? $"{requester.FirstName} {requester.LastName}" : string.Empty,
-                RequesterPhone = requester?.PhoneNumber ?? string.Empty,
+                RequesterPhone = (revealPhones || match.DonorResponse == DonorResponse.Accepted) ? (requester?.PhoneNumber ?? string.Empty) : string.Empty,
                 MatchScore = match.MatchScore,
                 DistanceKm = match.DistanceKm,
                 DonorResponse = match.DonorResponse,

@@ -45,6 +45,10 @@ public record FirstLoginChangeRequest(
     string CurrentPassword
 );
 
+public record DeleteAccountRequest(
+    string CurrentPassword
+);
+
 public record UpdateProfileRequest(
     string CurrentPassword,
     string? NewEmail = null,

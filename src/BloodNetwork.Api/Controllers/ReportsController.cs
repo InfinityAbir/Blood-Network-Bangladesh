@@ -39,24 +39,34 @@ public class ReportsController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.Reason))
             return BadRequest(new { message = "Reason is required." });
 
-        var reportedUser = await _userRepository.GetByIdAsync(request.ReportedUserId, cancellationToken);
-        if (reportedUser == null)
-            return BadRequest(new { message = "Reported user not found." });
-
-        if (request.ReportedUserId == userId.Value)
-            return BadRequest(new { message = "You cannot report yourself." });
-
+        BloodRequest? bloodRequest = null;
         if (request.BloodRequestId.HasValue)
         {
-            var bloodRequest = await _bloodRequestRepository.GetByIdAsync(request.BloodRequestId.Value, cancellationToken);
+            bloodRequest = await _bloodRequestRepository.GetByIdAsync(request.BloodRequestId.Value, cancellationToken);
             if (bloodRequest == null)
                 return BadRequest(new { message = "Blood request not found." });
         }
 
+        // A report may name only the blood request: a donor looking at someone else's request is
+        // not given the requester's user id (public request view), so the reported user is then
+        // the request's owner.
+        var reportedUserId = request.ReportedUserId;
+        if (reportedUserId is null || reportedUserId == Guid.Empty)
+            reportedUserId = bloodRequest?.RequesterId;
+        if (reportedUserId is null)
+            return BadRequest(new { message = "Reported user is required." });
+
+        var reportedUser = await _userRepository.GetByIdAsync(reportedUserId.Value, cancellationToken);
+        if (reportedUser == null)
+            return BadRequest(new { message = "Reported user not found." });
+
+        if (reportedUserId.Value == userId.Value)
+            return BadRequest(new { message = "You cannot report yourself." });
+
         var report = new Report
         {
             ReporterUserId = userId.Value,
-            ReportedUserId = request.ReportedUserId,
+            ReportedUserId = reportedUserId.Value,
             BloodRequestId = request.BloodRequestId,
             Reason = request.Reason,
             Description = request.Description,

@@ -17,18 +17,34 @@ public class ChatController : ControllerBase
         _chatService = chatService;
     }
 
+    // Every call spends paid LLM quota, so it requires a signed-in user. The rate limiter then
+    // keys on the JWT user id, which - unlike a client IP behind a proxy list that trusts
+    // everything - can't be rotated by spoofing X-Forwarded-For.
+    private const int MaxHistoryMessages = 10;
+    private const int MaxHistoryMessageLength = 1000;
+
     [HttpPost]
-    [AllowAnonymous]
-    [EnableRateLimiting("search")]
+    [Authorize]
+    [EnableRateLimiting("chat")]
     [ProducesResponseType(typeof(ChatResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> Chat([FromBody] ChatRequest request, CancellationToken cancellationToken)
     {
-        if (request.History != null && request.History.Count > 20)
-        {
-            request.History = request.History.Skip(Math.Max(0, request.History.Count - 20)).ToList();
-        }
+        if (string.IsNullOrWhiteSpace(request.Message))
+            return BadRequest(new { message = "Message is required." });
 
-        var reply = await _chatService.ChatAsync(request.Message, request.History);
+        // History is client-supplied: bound its size so a crafted request can't inflate the
+        // prompt (and the bill), and only ever pass user/assistant roles through.
+        var history = request.History?
+            .Where(m => !string.IsNullOrWhiteSpace(m.Content))
+            .TakeLast(MaxHistoryMessages)
+            .Select(m => new ChatMessage
+            {
+                Role = string.Equals(m.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "assistant" : "user",
+                Content = m.Content.Length > MaxHistoryMessageLength ? m.Content[..MaxHistoryMessageLength] : m.Content
+            })
+            .ToList();
+
+        var reply = await _chatService.ChatAsync(request.Message.Trim(), history);
         return Ok(new ChatResponse { Reply = reply });
     }
 }
@@ -36,7 +52,7 @@ public class ChatController : ControllerBase
 public class ChatRequest
 {
     [Required]
-    [MaxLength(4000)]
+    [MaxLength(1000)]
     public string Message { get; set; } = string.Empty;
     public List<ChatMessage>? History { get; set; }
 }

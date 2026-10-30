@@ -4,7 +4,8 @@ namespace BloodNetwork.Application.DTOs;
 
 public class CreateReportRequest
 {
-    public Guid ReportedUserId { get; set; }
+    /// <summary>Optional when <see cref="BloodRequestId"/> is given: the request's owner is reported.</summary>
+    public Guid? ReportedUserId { get; set; }
     public Guid? BloodRequestId { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string? Description { get; set; }

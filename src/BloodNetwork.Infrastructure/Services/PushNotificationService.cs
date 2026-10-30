@@ -25,6 +25,11 @@ public class PushNotificationService : IPushNotificationSender
     private readonly ILogger<PushNotificationService> _logger;
     private readonly FirebaseOptions _options;
 
+    private const string FirebaseAppName = "bloodnetwork";
+    // Static: the service is scoped, so two concurrent request scopes must not both try to
+    // create the process-wide FirebaseApp (the second Create would throw "already exists").
+    private static readonly object AppCreateLock = new();
+
     private readonly object _initLock = new();
     private FirebaseApp? _app;
     private bool _initAttempted;
@@ -154,14 +159,15 @@ public class PushNotificationService : IPushNotificationSender
                 // The service is registered scoped (one instance per request scope), but the
                 // named FirebaseApp lives for the process lifetime. Reuse it if a previous
                 // scope already created it, otherwise create once.
-                try
+                //
+                // FirebaseApp.GetInstance returns null (it does NOT throw) when no app with that
+                // name exists. An earlier try/catch around it never reached the Create branch,
+                // so _app stayed null, "initialized" was still logged, and every push was then
+                // silently skipped by the `app is null` check in SendPushAsync.
+                lock (AppCreateLock)
                 {
-                    _app = FirebaseApp.GetInstance("bloodnetwork");
-                }
-                catch
-                {
-                    var options = BuildOptions();
-                    _app = FirebaseApp.Create(options, "bloodnetwork");
+                    _app = FirebaseApp.GetInstance(FirebaseAppName)
+                           ?? FirebaseApp.Create(BuildOptions(), FirebaseAppName);
                 }
                 _logger.LogInformation("Firebase Admin initialized (FCM push enabled)");
             }

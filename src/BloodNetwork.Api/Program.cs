@@ -143,14 +143,25 @@ builder.Services.AddRateLimiter(options =>
             QueueLimit = 0,
         }));
 
-    options.AddPolicy("api", httpContext => RateLimitPartition.GetFixedWindowLimiter(
-        partitionKey: RateLimitPartitionKey(httpContext),
-        factory: _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = builder.Configuration.GetValue("RateLimit:ApiPerMinute", 60),
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
+    // General per-user/IP ceiling for API calls. This used to be a named "api" policy attached with
+    // MapControllers().RequireRateLimiting("api"), which silently OVERRODE the stricter
+    // [EnableRateLimiting] policies on individual endpoints (login, search, AI chat all ended up at
+    // 60/min). A global limiter runs in addition to endpoint policies instead of replacing them.
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        // Same scope as before: API requests only (not health checks or the SignalR hub).
+        if (!httpContext.Request.Path.StartsWithSegments("/api"))
+            return RateLimitPartition.GetNoLimiter("non-api");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: RateLimitPartitionKey(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = builder.Configuration.GetValue("RateLimit:ApiPerMinute", 60),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            });
+    });
 
     options.AddPolicy("search", httpContext => RateLimitPartition.GetFixedWindowLimiter(
         partitionKey: RateLimitPartitionKey(httpContext),
@@ -159,6 +170,18 @@ builder.Services.AddRateLimiter(options =>
             PermitLimit = builder.Configuration.GetValue("RateLimit:SearchPerMinute", 30),
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
+        }));
+
+    // AI chat spends paid LLM quota: small burst, slow sustained rate, per signed-in user.
+    options.AddPolicy("chat", httpContext => RateLimitPartition.GetTokenBucketLimiter(
+        partitionKey: RateLimitPartitionKey(httpContext),
+        factory: _ => new TokenBucketRateLimiterOptions
+        {
+            TokenLimit = builder.Configuration.GetValue("RateLimit:ChatBurst", 8),
+            TokensPerPeriod = builder.Configuration.GetValue("RateLimit:ChatPerMinute", 2),
+            ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true,
         }));
 
     options.OnRejected = async (ctx, ct) =>
@@ -306,10 +329,12 @@ app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
 app.UseHttpsRedirection();
 app.UseCors("AllowAngularApp");
 app.UseResponseCaching();
-app.UseRateLimiter();
 app.UseAuthentication();
+// Must come after authentication: the limiter partitions by the signed-in user's id, and before
+// this move httpContext.User was always empty, so every client was keyed by IP only.
+app.UseRateLimiter();
 app.UseAuthorization();
-app.MapControllers().RequireRateLimiting("api");
+app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
 app.MapHealthChecks("/health");
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions

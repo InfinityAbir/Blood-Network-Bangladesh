@@ -34,6 +34,8 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IPushNotificationSender, PushNotificationService>();
         services.AddScoped<DeviceTokenService>();
+        services.AddScoped<IAccountDeletionService, AccountDeletionService>();
+        services.AddScoped<IUserPhotoService, UserPhotoService>();
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IDonorEngagementService, DonorEngagementService>();
         services.AddScoped<IMatchEnhancementService, MatchEnhancementService>();
