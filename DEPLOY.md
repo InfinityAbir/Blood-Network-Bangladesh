@@ -72,14 +72,27 @@ no crash if credentials are missing — in-app/SignalR notifications keep workin
 OS-level push ever reaches a device. To enable it:
 
 1. Firebase Console → your project → **Project Settings** → **Service Accounts** →
-   **Generate new private key**. This downloads a JSON file.
+   **Generate new private key**. This downloads a JSON file. Use the key for the same
+   Firebase project as the Android app (`google-services.json`) and the website
+   (`environment.prod.ts` / `firebase-messaging-sw.js`): project ID
+   `blood-network-bangladesh`, sender ID `496044679346`.
 2. Minify it to a single line (e.g. `jq -c . serviceAccount.json` or any JSON minifier —
    the value must be valid single-line JSON, not a file path).
 3. Render Dashboard → `blood-network-api` → **Environment** → add `Firebase__ServiceAccountJson`
-   with that JSON as the value. Keep it out of git — never commit the key file.
-4. Redeploy. Startup logs should show `Firebase Admin initialized (FCM push enabled)`; if
-   credentials are missing/invalid you'll instead see `Firebase Admin could not be
-   initialized. Push notifications disabled.`
+   with that JSON as the value. Keep it out of git — never commit the key file. This
+   variable is `sync: false` in `render.yaml`, so a Blueprint sync will not create it.
+   **Never put this file/JSON in the website bundle or `env.js`** — it is a server-only
+   admin credential. The browser uses only the public web config plus its VAPID key.
+   The Android `google-services.json` API key is restricted to the Android app and is
+   **not** a valid substitute for the website's Browser key in `environment.prod.ts` /
+   `firebase-messaging-sw.js`; only the project ID and sender ID must match.
+   For local API runs, the minified value can live in the gitignored
+   `src/BloodNetwork.Api/appsettings.local.json` under `Firebase:ServiceAccountJson`.
+4. Redeploy. Firebase Admin is initialized lazily on the first push, so
+   `Firebase Admin initialized (FCM push enabled)` appears when a notification is first
+   sent, not at startup. If credentials are missing/invalid you'll see `Firebase Admin
+   could not be initialized. Push notifications disabled.`; if the target user has no
+   Web/Android token you'll only see `No registered FCM devices for notification recipient`.
 
 ## Database backups
 

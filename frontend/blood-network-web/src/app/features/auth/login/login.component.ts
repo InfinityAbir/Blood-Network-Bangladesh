@@ -82,6 +82,9 @@ import { RevealDirective } from '../../../shared/directives/reveal.directive';
                 Login
               }
             </button>
+            @if (connectingMessage) {
+              <p class="connecting-note">{{ connectingMessage }}</p>
+            }
           </form>
         </mat-card-content>
 
@@ -152,6 +155,12 @@ import { RevealDirective } from '../../../shared/directives/reveal.directive';
       transform: translateY(-2px);
       box-shadow: var(--bgn-shadow-md);
     }
+    .connecting-note {
+      margin: 12px 0 0;
+      color: var(--bgn-text-muted);
+      font-size: 13px;
+      text-align: center;
+    }
     .error-banner {
       background: color-mix(in srgb, var(--bgn-danger) 12%, transparent);
       color: var(--bgn-danger);
@@ -184,6 +193,8 @@ export class LoginComponent {
   isLoading = false;
   hidePassword = true;
   errorMessage = '';
+  connectingMessage = '';
+  private wakeTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private fb: FormBuilder,
@@ -202,11 +213,23 @@ export class LoginComponent {
 
     this.isLoading = true;
     this.errorMessage = '';
+    this.connectingMessage = '';
+    // Render's free tier spins down when idle; tell the user why the button is still spinning
+    // before the 75s request timeout fires.
+    this.wakeTimer = setTimeout(() => {
+      if (this.isLoading) {
+        this.connectingMessage = 'The API is waking up after inactivity — this can take up to a minute. Please keep this page open.';
+      }
+    }, 5000);
 
     const { phoneNumber, password } = this.loginForm.value;
 
     this.authService.login(phoneNumber, password).pipe(
-      finalize(() => this.isLoading = false)
+      finalize(() => {
+        this.isLoading = false;
+        if (this.wakeTimer) clearTimeout(this.wakeTimer);
+        this.connectingMessage = '';
+      })
     ).subscribe({
       next: (res) => {
         this.snackBar.open('Welcome back!', 'Close', { duration: 3000, horizontalPosition: 'end', verticalPosition: 'top' });
@@ -217,7 +240,7 @@ export class LoginComponent {
         this.router.navigate([this.authService.getDashboardRoute()]);
       },
       error: (err) => {
-        if (err.name === 'TimeoutError') {
+        if (err.name === 'TimeoutError' || err.status === 404 || err.status === 0) {
           this.errorMessage = 'The server is waking up (this can take up to a minute on first use) — please try again.';
           return;
         }

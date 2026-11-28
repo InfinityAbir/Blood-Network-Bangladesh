@@ -1,7 +1,7 @@
 import { Injectable, signal, computed, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap, timeout } from 'rxjs';
+import { Observable, catchError, switchMap, tap, throwError, timeout, timer } from 'rxjs';
 
 // The backend (Render free tier) spins down when idle and can take 50s+ to wake back up
 // on the first request - HttpClient has no default timeout, so without this the login/
@@ -37,6 +37,10 @@ export class AuthService {
     private router: Router
   ) {
     this.loadStoredUser();
+    // The header only registers FCM in ngOnInit, which already ran before login on a
+    // cold page load. Register again here so a browser that logs in without a full
+    // reload still gets a Web push token (see push-notification.service.ts).
+    if (this.currentUserSignal()) void this.pushNotifications.register();
   }
 
   register(data: {
@@ -57,13 +61,19 @@ export class AuthService {
   }
 
   login(phoneNumber: string, password: string): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${this.apiUrl}/login`, { phoneNumber, password })
-      .pipe(
-        timeout(COLD_START_TIMEOUT_MS),
-        tap(response => {
-          this.storeAuth(response);
-        })
-      );
+    const request = () => this.http.post<AuthResponse>(`${this.apiUrl}/login`, { phoneNumber, password })
+      .pipe(timeout(COLD_START_TIMEOUT_MS));
+
+    return request().pipe(
+      // Render's free instance can briefly answer 404 (or drop the connection) while
+      // waking up. Retry once so that isn't reported as bad credentials.
+      catchError(err => (err.status === 404 || err.status === 0)
+        ? timer(1500).pipe(switchMap(() => request()))
+        : throwError(() => err)),
+      tap(response => {
+        this.storeAuth(response);
+      })
+    );
   }
 
   refreshToken(refreshToken: string): Observable<AuthResponse> {
@@ -147,6 +157,9 @@ export class AuthService {
     localStorage.setItem('user', JSON.stringify(response.user));
     this.currentUserSignal.set(response.user);
     this.signalR.start();
+    // Register browser push after login/register/refresh, not only in HeaderComponent.ngOnInit
+    // (which already ran while the user was still anonymous on a cold page load).
+    void this.pushNotifications.register();
   }
 
   isTokenExpired(token?: string | null): boolean {
