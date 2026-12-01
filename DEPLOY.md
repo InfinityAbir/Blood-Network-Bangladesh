@@ -64,6 +64,23 @@ Only touch this if your frontend ends up on a different Render URL — update th
 `render.yaml` (preferred, keeps it version-controlled) or override it directly on the API
 service's Environment tab, then redeploy.
 
+## Admin account
+`ADMIN_PHONE` / `ADMIN_PASSWORD` (set on the API service's Environment tab) are only used to
+**create** the first admin, and to re-sync its password until that admin signs in for the first
+time. The first sign-in forces a password change (web: `/admin/first-login-change`), and from then
+on the env password is ignored, so it no longer works for signing in.
+
+Locked out? Reset the admin password back to `ADMIN_PASSWORD`:
+1. Add `ADMIN_FORCE_RESET` = `true` on the API service's Environment tab and save (Render restarts it).
+2. Logs show `ADMIN_FORCE_RESET: admin password reset to ADMIN_PASSWORD`. Sign in with the env
+   phone + password.
+3. **Delete `ADMIN_FORCE_RESET`** right away, otherwise every restart resets the password again.
+4. The next restart sees the password still equals the env value and requires a change at the next
+   sign-in — pick a new password and keep it somewhere safe.
+
+If the logs instead say `no user has phone ADMIN_PHONE` or `No admin account has ADMIN_PHONE`, the
+admin was created with a different phone number than the one now in `ADMIN_PHONE`.
+
 ## Push notifications (FCM)
 
 Donor-match, verification, and report-resolution pushes are sent through Firebase Cloud

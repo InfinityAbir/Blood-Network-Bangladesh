@@ -296,6 +296,54 @@ if (!app.Environment.IsEnvironment("Testing"))
                     if (needsUpdate) await db.SaveChangesAsync();
                 }
             }
+
+            // Opt-in recovery: ADMIN_FORCE_RESET=true makes the env password the admin's password again,
+            // even after the admin has logged in and changed it. Remove the variable once you've signed in,
+            // otherwise every restart resets the password back to the env value.
+            var forceReset = string.Equals(
+                app.Configuration["Admin:ForceReset"] ?? Environment.GetEnvironmentVariable("ADMIN_FORCE_RESET"),
+                "true", StringComparison.OrdinalIgnoreCase);
+            if (forceReset)
+            {
+                var adminUser = await db.Users.FirstOrDefaultAsync(u => u.PhoneNumber == adminPhone);
+                if (adminUser == null)
+                {
+                    Log.Warning("ADMIN_FORCE_RESET is set but no user has phone ADMIN_PHONE; nothing reset");
+                }
+                else if (adminUser.Role != BloodNetwork.Domain.Enums.UserRole.Admin)
+                {
+                    // Never promote an ordinary account just because its phone matches the env value.
+                    Log.Warning("ADMIN_FORCE_RESET is set but the user with ADMIN_PHONE is not an admin; nothing reset");
+                }
+                else
+                {
+                    var hasher = new BloodNetwork.Infrastructure.Authentication.PasswordHasher();
+                    var changed = false;
+                    if (!hasher.VerifyPassword(adminPassword, adminUser.PasswordHash))
+                    {
+                        adminUser.PasswordHash = hasher.HashPassword(adminPassword);
+                        changed = true;
+                    }
+                    if (!adminUser.IsActive) { adminUser.IsActive = true; changed = true; }
+                    // The reset is a deliberate operator action, so don't bounce the admin into the
+                    // forced-change screen again (that is how the password drifted away from env in the first place).
+                    if (adminUser.MustChangePassword) { adminUser.MustChangePassword = false; changed = true; }
+                    if (changed)
+                    {
+                        await db.SaveChangesAsync();
+                        Log.Warning("ADMIN_FORCE_RESET: admin password reset to ADMIN_PASSWORD. Remove ADMIN_FORCE_RESET from the environment now.");
+                    }
+                    else
+                    {
+                        Log.Warning("ADMIN_FORCE_RESET is still set; admin password already matches ADMIN_PASSWORD. Remove the variable.");
+                    }
+                }
+            }
+            else if (!await db.Users.AnyAsync(u => u.PhoneNumber == adminPhone && u.Role == BloodNetwork.Domain.Enums.UserRole.Admin))
+            {
+                // Seeding is skipped whenever *any* admin exists, so a changed ADMIN_PHONE silently does nothing.
+                Log.Warning("No admin account has ADMIN_PHONE; the env admin credentials are not in use");
+            }
         }
     }
     catch (Exception ex)
