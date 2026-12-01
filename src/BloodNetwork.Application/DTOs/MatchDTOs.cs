@@ -11,6 +11,14 @@ public class BloodRequestMatchDto
     public string DonorPhone { get; set; } = string.Empty;
     public string DonorBloodGroup { get; set; } = string.Empty;
     public string HospitalName { get; set; } = string.Empty;
+    // What the request actually needs, so a donor can decide before accepting instead of
+    // seeing only a name and a hospital.
+    public string RequestBloodGroup { get; set; } = string.Empty;
+    public int UnitsRequired { get; set; }
+    public Urgency? Urgency { get; set; }
+    public DateTime? RequiredBy { get; set; }
+    public string RequestLocation { get; set; } = string.Empty;
+    public RequestStatus? RequestStatus { get; set; }
     public Guid? RequesterId { get; set; }
     public string RequesterName { get; set; } = string.Empty;
     public string RequesterPhone { get; set; } = string.Empty;

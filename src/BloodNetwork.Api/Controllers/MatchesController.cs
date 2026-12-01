@@ -136,7 +136,12 @@ public class MatchesController : ControllerBase
 
         var requests = await _bloodRequestRepository.Query()
             .Where(r => requestIds.Contains(r.Id))
-            .Select(r => new { r.Id, r.HospitalName, r.RequesterId })
+            .Select(r => new
+            {
+                r.Id, r.HospitalName, r.RequesterId, r.BloodGroup, r.UnitsRequired, r.Urgency, r.RequiredBy, r.Status, r.Area,
+                DistrictName = r.District.Name,
+                UpazilaName = r.Upazila.Name,
+            })
             .ToListAsync();
 
         var requesterIds = requests.Select(r => r.RequesterId).Distinct().ToList();
@@ -166,6 +171,13 @@ public class MatchesController : ControllerBase
                 DonorPhone = (revealPhones || match.DonorResponse == DonorResponse.Accepted) ? (user?.PhoneNumber ?? string.Empty) : string.Empty,
                 DonorBloodGroup = profile?.BloodGroup.ToString() ?? "Unknown",
                 HospitalName = bloodReq?.HospitalName ?? string.Empty,
+                RequestBloodGroup = bloodReq?.BloodGroup.ToLabel() ?? string.Empty,
+                UnitsRequired = bloodReq?.UnitsRequired ?? 0,
+                Urgency = bloodReq?.Urgency,
+                RequiredBy = bloodReq?.RequiredBy,
+                RequestLocation = bloodReq == null ? string.Empty : string.Join(", ",
+                    new[] { bloodReq.Area, bloodReq.UpazilaName, bloodReq.DistrictName }.Where(s => !string.IsNullOrWhiteSpace(s))),
+                RequestStatus = bloodReq?.Status,
                 RequesterId = bloodReq?.RequesterId,
                 RequesterName = requester != null ? $"{requester.FirstName} {requester.LastName}" : string.Empty,
                 RequesterPhone = (revealPhones || match.DonorResponse == DonorResponse.Accepted) ? (requester?.PhoneNumber ?? string.Empty) : string.Empty,
