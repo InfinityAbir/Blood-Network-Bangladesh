@@ -225,13 +225,15 @@ if (!app.Environment.IsEnvironment("Testing"))
     // --- Seed default admin (idempotent) ---
     try
     {
-        var adminPhone = app.Configuration["Admin:Phone"]
-            ?? Environment.GetEnvironmentVariable("ADMIN_PHONE");
-        var adminPassword = app.Configuration["Admin:Password"]
-            ?? Environment.GetEnvironmentVariable("ADMIN_PASSWORD");
-        var adminEmail = app.Configuration["Admin:Email"]
+        // Trimmed: the dashboard's multi-line value box makes a pasted trailing space/newline easy to miss,
+        // and it would silently become part of the phone/password, so the typed credentials never match.
+        var adminPhone = (app.Configuration["Admin:Phone"]
+            ?? Environment.GetEnvironmentVariable("ADMIN_PHONE"))?.Trim();
+        var adminPassword = (app.Configuration["Admin:Password"]
+            ?? Environment.GetEnvironmentVariable("ADMIN_PASSWORD"))?.Trim();
+        var adminEmail = (app.Configuration["Admin:Email"]
             ?? Environment.GetEnvironmentVariable("ADMIN_EMAIL")
-            ?? "admin@bloodnetworkbd.com";
+            ?? "admin@bloodnetworkbd.com").Trim();
 
         if (string.IsNullOrWhiteSpace(adminPhone) || string.IsNullOrWhiteSpace(adminPassword))
         {
