@@ -90,7 +90,7 @@ import { RevealDirective } from '../../../shared/directives/reveal.directive';
             </mat-form-field>
 
             <mat-form-field appearance="outline" class="full-width">
-              <mat-label>Email (optional)</mat-label>
+              <mat-label>Email</mat-label>
               <input matInput formControlName="email" type="email" />
               <mat-icon matPrefix>email</mat-icon>
               @if (registerForm.get('email')?.hasError('email') && registerForm.get('email')?.touched) {
@@ -295,7 +295,7 @@ export class RegisterComponent {
       firstName: ['', Validators.required],
       lastName: ['', Validators.required],
       phoneNumber: ['', [Validators.required, Validators.pattern(/^01[3-9]\d{8}$/)]],
-      email: ['', Validators.email],
+      email: ['', [Validators.required, Validators.email]],
       password: ['', [
         Validators.required,
         Validators.minLength(8),
@@ -328,7 +328,11 @@ export class RegisterComponent {
     this.authService.register(registerData).pipe(
       finalize(() => this.isLoading = false)
     ).subscribe({
-      next: () => {
+      next: (res) => {
+        if (res.emailVerificationRequired) {
+          this.router.navigate(['/verify-email'], { queryParams: { phone: registerData.phoneNumber, email: res.email } });
+          return;
+        }
         this.snackBar.open('Account created successfully!', 'Close', { duration: 3000, horizontalPosition: 'end', verticalPosition: 'top' });
         this.successMessage = 'Account created successfully! Redirecting...';
         setTimeout(() => this.router.navigate([this.authService.getDashboardRoute()]), 1500);

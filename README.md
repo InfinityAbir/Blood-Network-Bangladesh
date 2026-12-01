@@ -48,6 +48,41 @@ The platform answers one critical question:
 
 ---
 
+## What Makes It Different
+
+Most blood-donation platforms (and the Facebook / WhatsApp groups people use today) are **directories**: a list of names and phone numbers you scroll and call one by one. Blood Network Bangladesh does the searching for you.
+
+| | Typical donor directories / groups | Blood Network Bangladesh |
+|---|---|---|
+| **Finding donors** | Scroll a list, call strangers | Creating a request **automatically matches** compatible donors and **pushes an alert** to them (FCM + SignalR) |
+| **Ranking** | None, or "same blood group" | A **match score** combines blood compatibility, distance, availability, verification and profile freshness, with **admin-tunable weights** |
+| **Compatibility** | Exact group only | Full ABO/Rh red-cell rules: O- can help an A+ patient, Rh+ blood is never offered to an Rh- patient |
+| **Phone numbers** | Public, easy to scrape | Hidden in every API response **until the donor accepts**, then shown to the two parties only |
+| **Donation interval** | Self-reported | **90-day gap enforced**; donors are set to RecentlyDonated automatically when a request they accepted is fulfilled, and their donation is recorded |
+| **Trust & safety** | Anyone can post | **Admin-verified donors**, **email-verified accounts**, Google sign-in, abuse **reports**, **audit logs** |
+| **Distance** | City name only | Great-circle distance in km (Haversine) from approximate device location, nearest first |
+| **Open requests** | Posts get buried | Donors can browse open requests and tap **"I can donate"**, which notifies the requester |
+| **Language** | Usually English | English and Bangla across app, web and emails |
+
+---
+
+## How Distance Is Measured
+
+- **Input.** Coordinates come only from the user's device when they tap a location button (Android `ACCESS_COARSE_LOCATION`: network / Wi-Fi / GPS, roughly a few hundred metres). A donor's approximate latitude/longitude is stored on their `DonorProfile`; a searcher's position is sent with that one search (`GET /api/donors/search?latitude=&longitude=`) and not stored.
+- **Formula.** `HaversineMapService` computes the great-circle ("as the crow flies") distance with an Earth radius of 6,371 km:
+
+  ```
+  a = sin²(Δlat / 2) + cos(lat₁) · cos(lat₂) · sin²(Δlon / 2)
+  distance = 2 · 6371 km · atan2(√a, √(1 − a))
+  ```
+
+  Road distance is usually somewhat longer.
+- **Search.** When a position is supplied, matching donors (after the blood-group / district / upazila filters, capped at 1,000 candidates) are sorted by distance **before** paging, so page 1 really is the nearest donors; donors without coordinates come last. Each result carries `distanceKm`.
+- **Matching.** When both a donor and a request have coordinates, distance adds a bucket weight to the match score (0–3 km, 3–10 km, 10–25 km, >25 km; each editable in System Settings). Otherwise matching relies on district / upazila.
+- **Privacy.** Coordinates are never returned to other users, only the distance.
+
+---
+
 ## Key Features
 
 ### Emergency Blood Request
@@ -151,29 +186,35 @@ The backend follows Clean Architecture principles:
 ## API Endpoints
 
 ### Authentication
-- `POST /api/auth/register` — Register new user
-- `POST /api/auth/login` — Login with phone + password
-- `POST /api/auth/verify-phone` — Verify phone number
+- `POST /api/auth/register` — Register. When email is configured, answers `{ emailVerificationRequired: true, email }` and emails a 6-digit code instead of signing in
+- `POST /api/auth/verify-email` — Confirm the emailed code → signed-in session
+- `POST /api/auth/resend-verification` — Send a new code (max once a minute, 5 an hour)
+- `POST /api/auth/login` — Login with phone + password (`403 email_not_verified` for unconfirmed new accounts; a fresh code is sent)
+- `POST /api/auth/forgot-password` — Email a reset code (identifier = phone or email)
+- `POST /api/auth/reset-password` — Set a new password with the code (signs out other sessions)
+- `POST /api/auth/google` — Sign in with a Google ID token (`409 phone_required` the first time, then resend with `phoneNumber` + `role`)
 - `POST /api/auth/refresh` — Refresh JWT token
+- `POST /api/auth/first-login-change` — Admin replaces the seeded email/password
 
 ### Donors
-- `GET /api/donors` — Search donors (filtered)
-- `GET /api/donors/me` — Get own profile
-- `PUT /api/donors/me` — Update profile
+- `GET /api/donors/search` — Search verified donors (blood group, district, upazila; optional `latitude`/`longitude` → distance + nearest first)
+- `GET /api/donors/me/profile` / `POST` / `PUT` — Own donor profile (optional coordinates)
 - `PATCH /api/donors/me/availability` — Toggle availability
-- `GET /api/donors/nearby` — Find nearby donors
+- `GET /api/donors/me/donations` — Own donation history
 
 ### Blood Requests
-- `POST /api/blood-requests` — Create emergency request
-- `GET /api/blood-requests` — List requests
+- `POST /api/blood-requests` — Create emergency request (matches and alerts donors)
+- `GET /api/blood-requests/my` — Own requests
+- `GET /api/blood-requests/open` — Public list of open requests (no contact details)
 - `GET /api/blood-requests/{id}` — Get request details
 - `POST /api/blood-requests/{id}/cancel` — Cancel request
 - `POST /api/blood-requests/{id}/fulfill` — Mark fulfilled
 
 ### Matches
-- `GET /api/blood-requests/{id}/matches` — View matched donors
-- `POST /api/matches/{id}/accept` — Donor accepts request
-- `POST /api/matches/{id}/decline` — Donor declines request
+- `GET /api/matches/request/{requestId}` — Requester views matched donors
+- `GET /api/matches/donor` — Donor's matches, including the request's blood group, bags, urgency, location and date
+- `POST /api/matches/{id}/respond` — Donor accepts or declines (phones revealed on accept)
+- `POST /api/matches/request/{requestId}/volunteer` — "I can donate" on an open request (blood compatibility checked, requester notified)
 
 ### Admin
 - `GET /api/admin/dashboard` — Platform statistics (Unverified donors = awaiting verification, not stale Pending)
@@ -213,7 +254,21 @@ cd src/BloodNetwork.Api
 dotnet run
 ```
 
-API will be available at `https://localhost:5001` (or `http://localhost:5000`).
+API will be available at `http://localhost:8080`.
+
+### Environment variables (Render or local)
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `ConnectionStrings__DefaultConnection` | Yes | PostgreSQL (e.g. Neon) connection string |
+| `Jwt__Secret` | Yes | JWT signing key, at least 32 bytes |
+| `ADMIN_PHONE`, `ADMIN_PASSWORD` | First run | Seed the first admin (see DEPLOY.md → Admin account; `ADMIN_FORCE_RESET=true` recovers it) |
+| `Email__SmtpUser`, `Email__SmtpPassword` | For email codes | Gmail address and a **Gmail app password**. Until both are set, sign-up works without email verification and "forgot password" is unavailable |
+| `Email__FromName` | No | Sender name shown in inboxes (default `Blood Network BD`) |
+| `Email__SmtpHost`, `Email__SmtpPort` | No | Defaults to Gmail (`smtp.gmail.com`, 587) |
+| `Google__ClientIds` | For Google sign-in | Comma-separated OAuth client IDs (the *Web application* client used by the Android app) |
+| `Firebase__ServiceAccountJson` | For push | Firebase Admin service account JSON |
+| `GroqApi__ApiKey` | For AI chat | Groq API key |
 
 ### Frontend Setup
 

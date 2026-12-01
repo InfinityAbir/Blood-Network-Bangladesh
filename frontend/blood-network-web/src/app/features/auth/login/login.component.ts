@@ -89,6 +89,7 @@ import { RevealDirective } from '../../../shared/directives/reveal.directive';
         </mat-card-content>
 
         <mat-card-actions align="end">
+          <p class="auth-link"><a routerLink="/forgot-password">Forgot password?</a></p>
           <p class="auth-link">Don't have an account? <a routerLink="/register">Register here</a></p>
         </mat-card-actions>
       </mat-card>
@@ -240,6 +241,10 @@ export class LoginComponent {
         this.router.navigate([this.authService.getDashboardRoute()]);
       },
       error: (err) => {
+        if (err.status === 403 && err.error?.code === 'email_not_verified') {
+          this.router.navigate(['/verify-email'], { queryParams: { phone: phoneNumber, email: err.error?.data?.email } });
+          return;
+        }
         if (err.name === 'TimeoutError' || err.status === 404 || err.status === 0) {
           this.errorMessage = 'The server is waking up (this can take up to a minute on first use) — please try again.';
           return;

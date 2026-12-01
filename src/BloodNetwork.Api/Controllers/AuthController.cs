@@ -28,10 +28,21 @@ public class AuthController : ControllerBase
     {
         var result = await _authService.RegisterAsync(request, cancellationToken);
 
-        if (result.IsSuccess)
-            return CreatedAtAction(nameof(GetCurrentUser), new { }, result.Value);
+        if (!result.IsSuccess)
+            return BadRequest(new { success = false, message = result.Error });
 
-        return BadRequest(new { success = false, message = result.Error });
+        var outcome = result.Value!;
+        if (outcome.Auth != null)
+            return CreatedAtAction(nameof(GetCurrentUser), new { }, outcome.Auth);
+
+        // Account created but not signed in yet: the client shows the "enter the emailed code" screen.
+        return StatusCode(StatusCodes.Status201Created, new
+        {
+            success = true,
+            emailVerificationRequired = true,
+            email = outcome.MaskedEmail,
+            message = $"We sent a 6-digit code to {outcome.MaskedEmail}. Enter it to finish creating your account.",
+        });
     }
 
     [HttpPost("login")]
@@ -45,7 +56,59 @@ public class AuthController : ControllerBase
         if (result.IsSuccess)
             return Ok(result.Value);
 
+        if (result.ErrorCode == "email_not_verified")
+            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, code = result.ErrorCode, message = result.Error, data = result.ErrorData });
+
         return Unauthorized(new { success = false, message = result.Error });
+    }
+
+    [HttpPost("verify-email")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _authService.VerifyEmailAsync(request, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(new { success = false, message = result.Error });
+    }
+
+    [HttpPost("resend-verification")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ResendVerification([FromBody] ResendCodeRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _authService.ResendVerificationAsync(request, cancellationToken);
+        return result.IsSuccess
+            ? Ok(new { success = true, email = result.Value, message = $"We sent a new code to {result.Value}." })
+            : BadRequest(new { success = false, message = result.Error });
+    }
+
+    [HttpPost("forgot-password")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _authService.ForgotPasswordAsync(request, cancellationToken);
+        return result.IsSuccess
+            ? Ok(new { success = true, email = result.Value, message = $"We sent a reset code to {result.Value}." })
+            : BadRequest(new { success = false, code = result.ErrorCode, message = result.Error });
+    }
+
+    [HttpPost("reset-password")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _authService.ResetPasswordAsync(request, cancellationToken);
+        return result.IsSuccess
+            ? Ok(new { success = true, message = result.Value })
+            : BadRequest(new { success = false, message = result.Error });
+    }
+
+    [HttpPost("google")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> GoogleSignIn([FromBody] GoogleSignInRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _authService.GoogleSignInAsync(request, cancellationToken);
+        if (result.IsSuccess) return Ok(result.Value);
+        if (result.ErrorCode == "phone_required")
+            return Conflict(new { success = false, code = result.ErrorCode, message = result.Error, data = result.ErrorData });
+        return BadRequest(new { success = false, message = result.Error });
     }
 
     [HttpPost("refresh")]

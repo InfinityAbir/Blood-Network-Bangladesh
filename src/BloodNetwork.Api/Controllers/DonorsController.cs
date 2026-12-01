@@ -13,10 +13,26 @@ namespace BloodNetwork.Api.Controllers;
 public class DonorsController : ControllerBase
 {
     private readonly DonorService _donorService;
+    private readonly BloodNetwork.Domain.Interfaces.IRepository<BloodNetwork.Domain.Entities.DonationRecord> _donations;
 
-    public DonorsController(DonorService donorService)
+    public DonorsController(DonorService donorService, BloodNetwork.Domain.Interfaces.IRepository<BloodNetwork.Domain.Entities.DonationRecord> donations)
     {
         _donorService = donorService;
+        _donations = donations;
+    }
+
+    /// <summary>The signed-in donor's donation history, newest first.</summary>
+    [HttpGet("me/donations")]
+    [Authorize]
+    public async Task<IActionResult> GetMyDonations(CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == Guid.Empty) return Unauthorized(new { success = false, message = "Invalid token" });
+        var records = await _donations.FindAsync(d => d.DonorId == userId, cancellationToken);
+        return Ok(records
+            .OrderByDescending(d => d.DonationDate)
+            .Select(d => new { d.Id, d.DonationDate, d.DonationLocation, d.Units, d.BloodRequestId })
+            .ToList());
     }
 
     private Guid GetCurrentUserId()

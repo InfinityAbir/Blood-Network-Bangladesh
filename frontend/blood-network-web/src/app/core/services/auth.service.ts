@@ -12,6 +12,13 @@ import { User, AuthResponse, UserRole } from '../models/user';
 import { SignalRService } from './signalr.service';
 import { PushNotificationService } from './push-notification.service';
 
+/** Register either signs in straight away or asks for the emailed code. */
+export interface RegisterResult extends Partial<AuthResponse> {
+  emailVerificationRequired?: boolean;
+  email?: string;
+  message?: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -50,14 +57,37 @@ export class AuthService {
     password: string;
     email?: string;
     role?: string;
-  }): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${this.apiUrl}/register`, data)
+  }): Observable<RegisterResult> {
+    return this.http.post<RegisterResult>(`${this.apiUrl}/register`, data)
       .pipe(
         timeout(COLD_START_TIMEOUT_MS),
         tap(response => {
-          this.storeAuth(response);
+          // When the server verifies emails, it answers "check your email" instead of signing in.
+          if (!response.emailVerificationRequired && response.accessToken) {
+            this.storeAuth(response as AuthResponse);
+          }
         })
       );
+  }
+
+  verifyEmail(phoneNumber: string, code: string): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.apiUrl}/verify-email`, { phoneNumber, code })
+      .pipe(timeout(COLD_START_TIMEOUT_MS), tap(response => this.storeAuth(response)));
+  }
+
+  resendVerification(phoneNumber: string): Observable<{ email?: string; message?: string }> {
+    return this.http.post<{ email?: string; message?: string }>(`${this.apiUrl}/resend-verification`, { phoneNumber })
+      .pipe(timeout(COLD_START_TIMEOUT_MS));
+  }
+
+  forgotPassword(identifier: string): Observable<{ email?: string; message?: string }> {
+    return this.http.post<{ email?: string; message?: string }>(`${this.apiUrl}/forgot-password`, { identifier })
+      .pipe(timeout(COLD_START_TIMEOUT_MS));
+  }
+
+  resetPassword(identifier: string, code: string, newPassword: string): Observable<{ message?: string }> {
+    return this.http.post<{ message?: string }>(`${this.apiUrl}/reset-password`, { identifier, code, newPassword })
+      .pipe(timeout(COLD_START_TIMEOUT_MS));
   }
 
   login(phoneNumber: string, password: string): Observable<AuthResponse> {

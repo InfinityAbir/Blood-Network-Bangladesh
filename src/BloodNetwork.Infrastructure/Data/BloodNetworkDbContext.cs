@@ -37,6 +37,7 @@ public class BloodNetworkDbContext : DbContext
     public DbSet<EligibilityQuestion> EligibilityQuestions => Set<EligibilityQuestion>();
     public DbSet<UserEligibilityState> UserEligibilityStates => Set<UserEligibilityState>();
     public DbSet<SystemSettings> SystemSettings => Set<SystemSettings>();
+    public DbSet<EmailCode> EmailCodes => Set<EmailCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -98,6 +99,7 @@ public class BloodNetworkDbContext : DbContext
         modelBuilder.Entity<Upazila>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<DeveloperInfo>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<EligibilityQuestion>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<EmailCode>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<UserEligibilityState>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<SystemSettings>().HasQueryFilter(e => !e.IsDeleted);
     }

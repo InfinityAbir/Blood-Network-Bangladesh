@@ -56,3 +56,15 @@ services:
       # notifications via SignalR still work). See DEPLOY.md.
       - key: Firebase__ServiceAccountJson
         sync: false
+      # Email codes (sign-up verification + password reset) via Gmail SMTP. SmtpUser = the Gmail
+      # address, SmtpPassword = a Gmail *app password* (Google Account -> Security -> App passwords).
+      # Until both are set, sign-up works without verification and password reset is unavailable.
+      - key: Email__SmtpUser
+        sync: false
+      - key: Email__SmtpPassword
+        sync: false
+      - key: Email__FromName
+        value: Blood Network BD
+      # "Sign in with Google": the OAuth Web application client ID the Android app asks tokens for.
+      - key: Google__ClientIds
+        sync: false

@@ -324,8 +324,23 @@ public class DonorService
 
         var totalCount = await _donorProfileRepository.CountAsync(query);
 
-        var items = await _donorProfileRepository.ToListAsync(
-            query.OrderBy(p => p.CreatedAt).Skip((request.Page - 1) * request.PageSize).Take(request.PageSize));
+        List<DonorProfile> items;
+        if (request.Latitude.HasValue && request.Longitude.HasValue)
+        {
+            // "Nearest first" has to be sorted before paging; sorting only the current page (as before)
+            // showed whoever signed up first, then re-ordered just those 20. Distances are computed in
+            // memory, so cap the candidate set; a district/blood-group filter keeps it small anyway.
+            var candidates = await _donorProfileRepository.ToListAsync(query.OrderBy(p => p.CreatedAt).Take(1000));
+            double Dist(DonorProfile p) => p.Latitude.HasValue && p.Longitude.HasValue
+                ? _mapService.CalculateDistanceKm(request.Latitude.Value, request.Longitude.Value, p.Latitude.Value, p.Longitude.Value)
+                : double.MaxValue;
+            items = candidates.OrderBy(Dist).Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToList();
+        }
+        else
+        {
+            items = (await _donorProfileRepository.ToListAsync(
+                query.OrderBy(p => p.CreatedAt).Skip((request.Page - 1) * request.PageSize).Take(request.PageSize))).ToList();
+        }
 
         var userIds = items.Select(p => p.UserId).ToList();
         var districtIds = items.Select(p => p.DistrictId).Distinct().ToList();

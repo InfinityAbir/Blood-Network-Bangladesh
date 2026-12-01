@@ -28,6 +28,11 @@ public static class DependencyInjection
         services.AddScoped<IMapService, HaversineMapService>();
 
         services.AddScoped<AuthService>();
+        services.AddScoped<EmailCodeService>();
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.SectionName));
         services.AddScoped<DonorService>();
         services.AddScoped<BloodRequestService>();
         services.AddScoped<IMatchingService, MatchingService>();

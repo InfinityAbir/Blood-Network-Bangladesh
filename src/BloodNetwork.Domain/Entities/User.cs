@@ -18,6 +18,14 @@ public class User : BaseEntity
     public UserRole Role { get; set; } = UserRole.Requester;
     public bool IsActive { get; set; } = true;
     public bool IsPhoneVerified { get; set; }
+    public bool IsEmailVerified { get; set; }
+    /// <summary>
+    /// True for accounts created after email verification was introduced: they can't sign in until
+    /// the emailed code is confirmed. Older accounts stay false so they are never locked out.
+    /// </summary>
+    public bool EmailVerificationRequired { get; set; }
+    /// <summary>Google account id ("sub" claim) for users who signed in with Google.</summary>
+    public string? GoogleSubject { get; set; }
     public bool MustChangePassword { get; set; }
     public DateTime? LastLoginAt { get; set; }
 

@@ -18,6 +18,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Role).HasConversion<string>().HasMaxLength(20);
         builder.HasIndex(u => u.PhoneNumber).IsUnique();
         builder.HasIndex(u => u.Email).IsUnique().HasFilter("\"Email\" IS NOT NULL");
+        builder.Property(u => u.GoogleSubject).HasMaxLength(100);
+        builder.HasIndex(u => u.GoogleSubject).IsUnique().HasFilter("\"GoogleSubject\" IS NOT NULL");
         builder.HasIndex(u => u.IsActive);
         builder.HasIndex(u => u.Role);
     }

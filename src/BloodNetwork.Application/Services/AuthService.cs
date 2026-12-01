@@ -18,6 +18,8 @@ public class AuthService
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly INotificationService _notificationService;
+    private readonly EmailCodeService _emailCodes;
+    private readonly IGoogleTokenVerifier _google;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
@@ -27,8 +29,12 @@ public class AuthService
         IPasswordHasher passwordHasher,
         IJwtTokenService jwtTokenService,
         INotificationService notificationService,
+        EmailCodeService emailCodes,
+        IGoogleTokenVerifier google,
         ILogger<AuthService> logger)
     {
+        _emailCodes = emailCodes;
+        _google = google;
         _userRepository = userRepository;
         _refreshTokenRepository = refreshTokenRepository;
         _unitOfWork = unitOfWork;
@@ -38,8 +44,11 @@ public class AuthService
         _logger = logger;
     }
 
-    public async Task<Result<AuthResponse>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+    public async Task<Result<RegisterOutcome>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
+        // Email verification is on only when this server can actually send email; otherwise every
+        // new sign-up would be stuck waiting for a code that never arrives.
+        var verifyEmail = _emailCodes.IsEmailEnabled;
         // Email is optional, and the web form posts it as "" rather than omitting it. An
         // empty string is not NULL, so it falls inside the unique index (filtered on
         // "Email" IS NOT NULL) and the second blank-email signup collides with the first —
@@ -52,8 +61,12 @@ public class AuthService
         if (existingPhone)
         {
             // Auto-cleanup: if account is unverified and older than 24h, delete it
+            // Only an abandoned sign-up (email never confirmed, never signed in) may be replaced. This used
+            // to check IsPhoneVerified, which nothing ever sets, so ANY account older than a day was
+            // deleted when someone registered its phone number again.
             var staleUser = await _userRepository.FirstOrDefaultAsync(
-                u => u.PhoneNumber == request.PhoneNumber && !u.IsPhoneVerified, cancellationToken);
+                u => u.PhoneNumber == request.PhoneNumber && u.EmailVerificationRequired && !u.IsEmailVerified && u.LastLoginAt == null,
+                cancellationToken);
             if (staleUser != null && staleUser.CreatedAt < DateTime.UtcNow.AddHours(-24))
             {
                 try
@@ -73,7 +86,7 @@ public class AuthService
         }
 
         if (existingPhone)
-            return Result<AuthResponse>.Failure("A user with this phone number already exists");
+            return Result<RegisterOutcome>.Failure("A user with this phone number already exists");
 
         if (email is not null)
         {
@@ -83,7 +96,8 @@ public class AuthService
             if (existingEmail)
             {
                 var staleEmailUser = await _userRepository.FirstOrDefaultAsync(
-                    u => u.Email == email && !u.IsPhoneVerified, cancellationToken);
+                    u => u.Email == email && u.EmailVerificationRequired && !u.IsEmailVerified && u.LastLoginAt == null,
+                    cancellationToken);
                 if (staleEmailUser != null && staleEmailUser.CreatedAt < DateTime.UtcNow.AddHours(-24))
                 {
                     try
@@ -100,13 +114,16 @@ public class AuthService
             }
 
             if (existingEmail)
-                return Result<AuthResponse>.Failure("A user with this email already exists");
+                return Result<RegisterOutcome>.Failure("A user with this email already exists");
         }
+
+        if (verifyEmail && email is null)
+            return Result<RegisterOutcome>.Failure("Email is required. We'll send a code to confirm it.");
 
         // Only Admin is forbidden for public registration; Donor/Requester are allowed
         if (request.Role == UserRole.Admin)
         {
-            return Result<AuthResponse>.Failure("Invalid role assignment.");
+            return Result<RegisterOutcome>.Failure("Invalid role assignment.");
         }
 
         var user = new User
@@ -118,7 +135,9 @@ public class AuthService
             PasswordHash = _passwordHasher.HashPassword(request.Password),
             Role = request.Role,
             IsActive = true,
-            IsPhoneVerified = false
+            IsPhoneVerified = false,
+            EmailVerificationRequired = verifyEmail,
+            IsEmailVerified = false,
         };
 
         await _userRepository.AddAsync(user, cancellationToken);
@@ -138,11 +157,16 @@ public class AuthService
             _logger.LogWarning(ex, "Failed to send welcome notification for user {UserId}", user.Id);
         }
 
-        var dto = MapToDto(user);
-        var accessToken = _jwtTokenService.GenerateAccessToken(user.Id, user.PhoneNumber, user.Role);
-        var refreshToken = await CreateRefreshTokenAsync(user.Id, cancellationToken);
+        if (verifyEmail)
+        {
+            var sendError = await _emailCodes.CreateAndSendAsync(user, EmailCodePurpose.VerifyEmail, cancellationToken);
+            if (sendError != null)
+                _logger.LogWarning("Verification email for new user {UserId} not sent: {Reason}", user.Id, sendError);
+            // Even if sending failed the account exists; the app's "Resend code" retries.
+            return Result<RegisterOutcome>.Success(new RegisterOutcome(null, true, EmailCodeService.MaskEmail(user.Email)));
+        }
 
-        return Result<AuthResponse>.Success(new AuthResponse(accessToken, refreshToken, dto));
+        return Result<RegisterOutcome>.Success(new RegisterOutcome(await IssueTokensAsync(user, cancellationToken), false, null));
     }
 
     public async Task<Result<AuthResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
@@ -176,6 +200,18 @@ public class AuthService
 
         if (!_passwordHasher.VerifyPassword(request.Password, user.PasswordHash))
             return Result<AuthResponse>.Failure("Invalid phone number or password");
+
+        if (user.EmailVerificationRequired && !user.IsEmailVerified)
+        {
+            // Send a fresh code (ignoring "wait a minute" if one was just sent) and tell the app to
+            // show the code screen.
+            await _emailCodes.CreateAndSendAsync(user, EmailCodePurpose.VerifyEmail, CancellationToken.None);
+            var masked = EmailCodeService.MaskEmail(user.Email);
+            return Result<AuthResponse>.Failure(
+                $"Please confirm your email first. We sent a code to {masked}.",
+                "email_not_verified",
+                new { email = masked, phoneNumber = user.PhoneNumber });
+        }
 
         user.LastLoginAt = DateTime.UtcNow;
         try
@@ -408,6 +444,160 @@ public class AuthService
 
     // Refresh tokens are high-entropy opaque values (64 random bytes), so hashing here is
     // purely defense-in-depth against a database dump/backup leak, not brute-force protection.
+    // ---------------------------------------------------------------- email codes, reset, Google
+
+    public async Task<Result<AuthResponse>> VerifyEmailAsync(VerifyEmailRequest request, CancellationToken ct = default)
+    {
+        var user = await _userRepository.FirstOrDefaultAsync(u => u.PhoneNumber == request.PhoneNumber, ct);
+        if (user is null) return Result<AuthResponse>.Failure("Account not found");
+        if (!user.IsActive) return Result<AuthResponse>.Failure("Account has been deactivated. Contact support.");
+        if (user.IsEmailVerified) return Result<AuthResponse>.Success(await IssueTokensAsync(user, ct));
+
+        var check = await _emailCodes.CheckAndConsumeAsync(user, EmailCodePurpose.VerifyEmail, request.Code, ct);
+        if (check != EmailCodeCheck.Valid) return Result<AuthResponse>.Failure(EmailCodeService.Describe(check));
+
+        user.IsEmailVerified = true;
+        user.UpdatedAt = DateTime.UtcNow;
+        await _unitOfWork.SaveChangesAsync(ct);
+        return Result<AuthResponse>.Success(await IssueTokensAsync(user, ct));
+    }
+
+    public async Task<Result<string>> ResendVerificationAsync(ResendCodeRequest request, CancellationToken ct = default)
+    {
+        var user = await _userRepository.FirstOrDefaultAsync(u => u.PhoneNumber == request.PhoneNumber, ct);
+        if (user is null || user.IsEmailVerified || !user.EmailVerificationRequired)
+            return Result<string>.Failure("Nothing to verify for this account");
+        var error = await _emailCodes.CreateAndSendAsync(user, EmailCodePurpose.VerifyEmail, ct);
+        return error == null
+            ? Result<string>.Success(EmailCodeService.MaskEmail(user.Email))
+            : Result<string>.Failure(error);
+    }
+
+    public async Task<Result<string>> ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default)
+    {
+        if (!_emailCodes.IsEmailEnabled)
+            return Result<string>.Failure("Password reset by email isn't available yet. Please contact support.");
+        var user = await FindByIdentifierAsync(request.Identifier, ct);
+        if (user is null) return Result<string>.Failure("No account found with that phone number or email.");
+        if (!user.IsActive) return Result<string>.Failure("Account has been deactivated. Contact support.");
+        if (string.IsNullOrWhiteSpace(user.Email))
+            return Result<string>.Failure("This account has no email address, so we can't send a reset code. Please contact support.", "no_email");
+
+        var error = await _emailCodes.CreateAndSendAsync(user, EmailCodePurpose.ResetPassword, ct);
+        return error == null
+            ? Result<string>.Success(EmailCodeService.MaskEmail(user.Email))
+            : Result<string>.Failure(error);
+    }
+
+    public async Task<Result<string>> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default)
+    {
+        var user = await FindByIdentifierAsync(request.Identifier, ct);
+        if (user is null) return Result<string>.Failure("No account found with that phone number or email.");
+
+        if (request.NewPassword.Length < 8 || !System.Text.RegularExpressions.Regex.IsMatch(request.NewPassword, @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$"))
+            return Result<string>.Failure("Password must be at least 8 characters and include uppercase, lowercase and a number");
+
+        var check = await _emailCodes.CheckAndConsumeAsync(user, EmailCodePurpose.ResetPassword, request.Code, ct);
+        if (check != EmailCodeCheck.Valid) return Result<string>.Failure(EmailCodeService.Describe(check));
+
+        user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+        user.MustChangePassword = false;
+        user.IsEmailVerified = true; // they just proved they read that inbox
+        user.UpdatedAt = DateTime.UtcNow;
+        foreach (var token in (await _refreshTokenRepository.FindAsync(t => t.UserId == user.Id && !t.IsRevoked, ct)).ToList())
+        {
+            token.IsRevoked = true;
+            token.RevokedAt = DateTime.UtcNow;
+        }
+        await _unitOfWork.SaveChangesAsync(ct);
+        return Result<string>.Success("Password updated. You can sign in now.");
+    }
+
+    public async Task<Result<AuthResponse>> GoogleSignInAsync(GoogleSignInRequest request, CancellationToken ct = default)
+    {
+        if (!_google.IsConfigured) return Result<AuthResponse>.Failure("Google sign-in isn't available yet.");
+        var identity = await _google.VerifyAsync(request.IdToken, ct);
+        if (identity is null) return Result<AuthResponse>.Failure("Google sign-in failed. Please try again.");
+        if (!identity.EmailVerified) return Result<AuthResponse>.Failure("Your Google account's email isn't verified.");
+
+        var email = identity.Email.Trim().ToLowerInvariant();
+        var user = await _userRepository.FirstOrDefaultAsync(u => u.GoogleSubject == identity.Subject, ct)
+                   ?? await _userRepository.FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == email, ct);
+
+        if (user != null)
+        {
+            if (!user.IsActive) return Result<AuthResponse>.Failure("Account has been deactivated. Contact support.");
+            // Same verified Google address as an existing account: link it.
+            user.GoogleSubject ??= identity.Subject;
+            user.IsEmailVerified = true;
+            user.LastLoginAt = DateTime.UtcNow;
+            await _unitOfWork.SaveChangesAsync(CancellationToken.None);
+            return Result<AuthResponse>.Success(await IssueTokensAsync(user, CancellationToken.None));
+        }
+
+        // New account: donors are reached by phone, so a phone number is required once.
+        var firstName = string.IsNullOrWhiteSpace(identity.GivenName) ? email.Split('@')[0] : identity.GivenName.Trim();
+        var lastName = identity.FamilyName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(request.PhoneNumber))
+        {
+            return Result<AuthResponse>.Failure("Add your phone number to finish creating your account.", "phone_required",
+                new { email, firstName, lastName });
+        }
+        var phone = request.PhoneNumber.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^01[3-9]\d{8}$"))
+            return Result<AuthResponse>.Failure("Invalid Bangladeshi phone number format (e.g., 01712345678)");
+        if (await _userRepository.AnyAsync(u => u.PhoneNumber == phone, ct))
+            return Result<AuthResponse>.Failure("This phone number already has an account. Sign in with your phone and password instead.");
+        var role = request.Role == UserRole.Donor ? UserRole.Donor : UserRole.Requester;
+
+        var newUser = new User
+        {
+            FirstName = firstName.Length > 100 ? firstName[..100] : firstName,
+            LastName = string.IsNullOrWhiteSpace(lastName) ? "-" : (lastName.Length > 100 ? lastName[..100] : lastName),
+            PhoneNumber = phone,
+            Email = email,
+            GoogleSubject = identity.Subject,
+            IsEmailVerified = true,
+            // No password: this account signs in with Google (or sets one via "Forgot password").
+            PasswordHash = _passwordHasher.HashPassword(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))),
+            Role = role,
+            IsActive = true,
+            LastLoginAt = DateTime.UtcNow,
+        };
+        await _userRepository.AddAsync(newUser, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+        try
+        {
+            await _notificationService.SendNotificationAsync(newUser.Id, "Welcome to Blood Network Bangladesh!",
+                $"Hi {newUser.FirstName}, welcome to Blood Network Bangladesh! Complete your donor profile to start saving lives, or create a blood request to find donors.",
+                NotificationType.System, null);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to send welcome notification for user {UserId}", newUser.Id);
+        }
+        return Result<AuthResponse>.Success(await IssueTokensAsync(newUser, ct));
+    }
+
+    private async Task<User?> FindByIdentifierAsync(string identifier, CancellationToken ct)
+    {
+        var value = (identifier ?? string.Empty).Trim();
+        if (value.Length == 0) return null;
+        if (value.Contains('@'))
+        {
+            var lower = value.ToLowerInvariant();
+            return await _userRepository.FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == lower, ct);
+        }
+        return await _userRepository.FirstOrDefaultAsync(u => u.PhoneNumber == value, ct);
+    }
+
+    private async Task<AuthResponse> IssueTokensAsync(User user, CancellationToken ct)
+    {
+        var accessToken = _jwtTokenService.GenerateAccessToken(user.Id, user.PhoneNumber, user.Role);
+        var refreshToken = await CreateRefreshTokenAsync(user.Id, ct);
+        return new AuthResponse(accessToken, refreshToken, MapToDto(user));
+    }
+
     private static string HashToken(string token) =>
         Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
@@ -423,7 +613,8 @@ public class AuthService
             user.IsPhoneVerified,
             user.MustChangePassword,
             user.CreatedAt,
-            user.PhotoUrl
+            user.PhotoUrl,
+            user.IsEmailVerified
         );
     }
 }

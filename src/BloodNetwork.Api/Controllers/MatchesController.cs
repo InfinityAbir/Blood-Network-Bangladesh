@@ -19,13 +19,19 @@ public class MatchesController : ControllerBase
     private readonly IRepository<BloodRequest> _bloodRequestRepository;
     private readonly IRepository<User> _userRepository;
     private readonly IRepository<DonorProfile> _donorProfileRepository;
+    private readonly IRepository<BloodRequestMatch> _matchRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
     public MatchesController(
         IMatchingService matchingService,
         IRepository<BloodRequest> bloodRequestRepository,
         IRepository<User> userRepository,
-        IRepository<DonorProfile> donorProfileRepository)
+        IRepository<DonorProfile> donorProfileRepository,
+        IRepository<BloodRequestMatch> matchRepository,
+        IUnitOfWork unitOfWork)
     {
+        _matchRepository = matchRepository;
+        _unitOfWork = unitOfWork;
         _matchingService = matchingService;
         _bloodRequestRepository = bloodRequestRepository;
         _userRepository = userRepository;
@@ -94,6 +100,77 @@ public class MatchesController : ControllerBase
 
         var dtos = await MapMatchesToDtosAsync(new[] { match });
         return Ok(dtos.FirstOrDefault());
+    }
+
+    /// <summary>
+    /// "I can donate": a donor offers to help with an open request they found in the nearby list,
+    /// without having been matched automatically. It works exactly like accepting a match: the
+    /// requester is notified and both phone numbers become visible to each other.
+    /// </summary>
+    [HttpPost("request/{requestId}/volunteer")]
+    public async Task<IActionResult> Volunteer(Guid requestId)
+    {
+        var userId = GetUserId();
+        if (userId == null) return Unauthorized();
+
+        var profile = await _donorProfileRepository.FirstOrDefaultAsync(p => p.UserId == userId.Value);
+        if (profile == null)
+            return BadRequest(new { success = false, message = "Create your donor profile first." });
+        if (profile.AvailabilityStatus == AvailabilityStatus.RecentlyDonated)
+            return BadRequest(new { success = false, message = "You donated recently. Donors need a 90-day gap between donations." });
+
+        var bloodRequest = await _bloodRequestRepository.GetByIdAsync(requestId);
+        if (bloodRequest == null) return NotFound();
+        if (bloodRequest.RequesterId == userId.Value)
+            return BadRequest(new { success = false, message = "This is your own request." });
+        if (bloodRequest.Status != RequestStatus.Open && bloodRequest.Status != RequestStatus.PartiallyFulfilled)
+            return BadRequest(new { success = false, message = "This request is no longer open." });
+        if (!CanDonateTo(profile.BloodGroup, bloodRequest.BloodGroup))
+            return BadRequest(new { success = false, message = $"Your blood group ({profile.BloodGroup.ToLabel()}) can't be given for {bloodRequest.BloodGroup.ToLabel()}." });
+
+        var existing = await _matchRepository.FirstOrDefaultAsync(m => m.BloodRequestId == requestId && m.DonorId == userId.Value);
+        if (existing == null)
+        {
+            existing = new BloodRequestMatch
+            {
+                BloodRequestId = requestId,
+                DonorId = userId.Value,
+                MatchScore = 50,
+                DonorResponse = DonorResponse.Pending,
+                ContactedAt = DateTime.UtcNow,
+            };
+            await _matchRepository.AddAsync(existing);
+            await _unitOfWork.SaveChangesAsync();
+        }
+        else if (existing.DonorResponse == DonorResponse.Accepted)
+        {
+            var current = await MapMatchesToDtosAsync(new[] { existing });
+            return Ok(current.FirstOrDefault());
+        }
+
+        // Reuses the normal accept path, so the requester gets the same notification.
+        var match = await _matchingService.RespondToMatchAsync(existing.Id, userId.Value, DonorResponse.Accepted);
+        if (match == null) return NotFound();
+        var dtos = await MapMatchesToDtosAsync(new[] { match });
+        return Ok(dtos.FirstOrDefault());
+    }
+
+    /// <summary>Red-cell donation compatibility (donor group -> recipient groups).</summary>
+    private static bool CanDonateTo(BloodGroup donor, BloodGroup recipient)
+    {
+        bool donorNeg = donor is BloodGroup.ANegative or BloodGroup.BNegative or BloodGroup.ABNegative or BloodGroup.ONegative;
+        bool recipNeg = recipient is BloodGroup.ANegative or BloodGroup.BNegative or BloodGroup.ABNegative or BloodGroup.ONegative;
+        if (!donorNeg && recipNeg) return false; // Rh+ blood can't go to an Rh- patient
+        string Abo(BloodGroup g) => g switch
+        {
+            BloodGroup.APositive or BloodGroup.ANegative => "A",
+            BloodGroup.BPositive or BloodGroup.BNegative => "B",
+            BloodGroup.ABPositive or BloodGroup.ABNegative => "AB",
+            _ => "O",
+        };
+        var d = Abo(donor);
+        var r = Abo(recipient);
+        return d == "O" || d == r || r == "AB";
     }
 
     [HttpPost("request/{requestId}/trigger-match")]
