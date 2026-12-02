@@ -23,15 +23,15 @@ import { AuthService } from '../../../core/services/auth.service';
       <mat-card class="auth-card">
         <h1>Reset password</h1>
         @if (step === 1) {
-          <p class="hint">Enter the phone number or email of your account. We'll email you a code to set a new password.</p>
+          <p class="hint">Enter your account's phone number or email so we can find it. The code goes to the email address on your account, not by SMS.</p>
           <mat-form-field appearance="outline">
-            <mat-label>Phone number or email</mat-label>
+            <mat-label>Account phone number or email</mat-label>
             <input matInput [(ngModel)]="identifier" (keyup.enter)="send()" />
           </mat-form-field>
           @if (error) { <p class="error">{{ error }}</p> }
           <div class="actions">
             <button mat-flat-button color="primary" [disabled]="loading || !identifier.trim()" (click)="send()">
-              @if (loading) { <mat-spinner diameter="20" /> } @else { Send code }
+              @if (loading) { <mat-spinner diameter="20" /> } @else { Email me a code }
             </button>
             <a routerLink="/login">Back to login</a>
           </div>
